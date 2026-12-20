@@ -1171,3 +1171,22 @@ button.tr span:nth-last-child(2) {
   font-size: 13px;
   color: var(--muted);
 }
+.installIcon {
+  color: var(--primary);
+}
+@media (min-width: 961px) and (max-width: 1070px) {
+  .screenActions {
+    gap: 4px;
+  }
+  .prefs {
+    padding: 0 10px;
+  }
+  nav button {
+    padding: 0 12px;
+  }
+}
+@media (display-mode: standalone) {
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

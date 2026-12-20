@@ -37,6 +37,7 @@ import {
   today,
 } from './model'
 import { calendarFile } from './ical'
+import { Install } from './Install'
 import { Calendar } from './MonthView'
 import { Modal, Help, Detail } from './ui'
 import { LeaveForm, Preferences } from './forms'
@@ -111,6 +112,7 @@ function App() {
             ))}
           </nav>
           <div className="screenActions">
+            {import.meta.env.MODE === 'pages' && <Install />}
             <button
               className="icon"
               title="Как считается зарплата"

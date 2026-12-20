@@ -1,0 +1,5 @@
+# The offline resource digests must match the bytes GitHub serves on Pages.
+docs/assets/** -text
+docs/index.html -text
+docs/icon.svg -text
+docs/manifest.webmanifest -text
