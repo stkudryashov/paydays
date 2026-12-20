@@ -131,12 +131,18 @@ const taxBands = [
   { ceiling: Infinity, rate: 22 },
 ]
 
+// A January 2025 vacation can result in a December 2024 deposit.
+const taxBands2024 = [
+  { ceiling: 5_000_000, rate: 13 },
+  { ceiling: Infinity, rate: 15 },
+]
+
 // Compute year-to-date income tax in full rubles. Multiplying kopecks by
 // whole percentages before division avoids rounding errors at 50 kopecks.
-function incomeTax(incomeKop: number) {
+function incomeTax(incomeKop: number, year: number) {
   let lowerKop = 0
   let total = 0
-  for (const { ceiling, rate } of taxBands) {
+  for (const { ceiling, rate } of year === 2024 ? taxBands2024 : taxBands) {
     const upperKop = ceiling * 100
     total += (Math.min(incomeKop, upperKop) - lowerKop) * rate
     if (incomeKop <= upperKop) return { tax: Math.round(total / 10_000), rate }
@@ -198,7 +204,7 @@ export function forecast(settings: Settings, year: number): Payment[] {
     .sort((a, b) => a.date.localeCompare(b.date))
     .map(({ kopecks, ...payment }) => {
       incomeKop += kopecks
-      const { tax: total, rate } = incomeTax(incomeKop)
+      const { tax: total, rate } = incomeTax(incomeKop, year)
       const tax = total - withheld
       withheld = total
       return { ...payment, gross: kopecks / 100, tax, net: (kopecks - tax * 100) / 100, rate }

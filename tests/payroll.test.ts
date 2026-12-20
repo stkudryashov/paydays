@@ -75,12 +75,21 @@ test('a January vacation can be paid and taxed in December with a manual average
 test('a fully unworked reference year falls back to the previous year', () => {
   const vacations = [
     { id: 'a', start: '2025-01-01', days: 351 }, // 365 days less 14 holidays
-    { id: 'b', start: '2026-01-15', days: 7 },
+    { id: 'b', start: '2026-01-16', days: 7 },
   ]
   assert.equal(vacationEnd(vacations[0]), '2025-12-31')
   assert.equal(forecast({ ...base, vacations }, 2025).length, 1) // Dec 2024 balance
   const result = forecast({ ...base, salary: 210_000, vacations }, 2026)
   assert.equal(result.find(p => p.vacationId === 'b')?.gross, 50_170.65)
+})
+
+test('leave pay for early January 2025 uses the December 2024 tax scale', () => {
+  const vacations = [{ id: 'a', start: '2025-01-09', days: 7 }]
+  for (const [salary, rate] of [[250_000, 13], [800_000, 15]]) {
+    const leave = forecast({ ...base, salary, vacations }, 2024).find(p => p.vacationId === 'a')
+    assert.equal(leave?.date, '2024-12-28')
+    assert.equal(leave?.rate, rate)
+  }
 })
 
 test('the part of a payment above the threshold is taxed at the higher rate', () => {
