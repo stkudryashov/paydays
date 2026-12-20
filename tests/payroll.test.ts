@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { isWorkday } from '../src/calendar.ts'
+import { forecast, vacationEnd, type Settings } from '../src/payroll.ts'
+
+const base: Settings = { salary: 150_000, advanceDay: 25, payDay: 10, vacations: [] }
+
+test('December balance follows its actual deposit date across New Year', () => {
+  const y2025 = forecast(base, 2025)
+  assert.equal(y2025[0].period, '2024-12')
+  assert.equal(y2025[0].date, '2025-01-10')
+  assert.equal(y2025.at(-1)?.scheduled, '2026-01-10')
+  assert.equal(y2025.at(-1)?.date, '2025-12-30')
+  const y2026 = forecast(base, 2026)
+  assert.equal(y2026[0].period, '2026-01')
+  assert.deepEqual(y2026[0], {
+    date: '2026-01-23', scheduled: '2026-01-25', kind: 'advance', period: '2026-01',
+    days: 4, gross: 40_000, tax: 5_200, net: 34_800, rate: 13,
+  })
+  assert.equal(y2026[1].gross, 110_000)
+  assert.equal(y2026.at(-1)?.date, '2026-12-30')
+  assert.equal(y2026.length, 24)
+})
+
+test('salary moves before a long break, or onto a working Saturday', () => {
+  assert.equal(forecast(base, 2025).find(p => p.scheduled === '2025-05-10')?.date, '2025-05-07')
+  const y2027 = forecast({ ...base, advanceDay: 23, payDay: 8 }, 2027)
+  assert.equal(y2027.find(p => p.scheduled === '2027-02-23')?.date, '2027-02-20')
+  const feb = forecast({ ...base, advanceDay: 30, payDay: 15 }, 2026)
+    .find(p => p.period === '2026-02' && p.kind === 'advance')
+  assert.equal(feb?.scheduled, '2026-02-28')
+  assert.equal(feb?.date, '2026-02-27')
+})
+
+test('only statutory holidays extend leave, including those falling on weekends', () => {
+  assert.equal(vacationEnd({ id: 'a', start: '2025-05-01', days: 8 }), '2025-05-10')
+  assert.equal(vacationEnd({ id: 'b', start: '2026-03-07', days: 2 }), '2026-03-09')
+  assert.equal(vacationEnd({ id: 'c', start: '2026-12-30', days: 3 }), '2027-01-09')
+  assert.equal(vacationEnd({ id: 'd', start: '2026-04-14', days: 1 }), '2026-04-14')
+})
+
+test('leave pay uses full days, salary uses only workdays, previous leave affects the average', () => {
+  const first = { id: 'a', start: '2026-06-08', days: 7 }
+  const second = { id: 'b', start: '2026-07-01', days: 14 }
+  const result = forecast({ ...base, salary: 210_000, vacations: [second, first] }, 2026)
+  assert.equal(vacationEnd(first), '2026-06-15')
+  const leave = result.filter(p => p.kind === 'vacation')
+  // Monday start → Thursday payment. 210,000 × 7 / 29.3
+  assert.equal(leave[0].date, '2026-06-04')
+  assert.equal(leave[0].gross, 50_170.65)
+  assert.equal(leave[0].vacationId, 'a')
+  assert.equal(result.find(p => p.date === '2026-06-25')?.gross, 50_000)
+  assert.equal(result.find(p => p.date === '2026-07-10')?.gross, 110_000)
+  // (11 × 210,000 + 160,000) × 14 / (29.3 × (11 + 23/30))
+  assert.equal(leave[1].gross, 100_300.69)
+  assert.equal(leave[1].scheduled, '2026-06-27')
+  assert.equal(leave[1].date, '2026-06-26')
+})
+
+test('a January vacation can be paid and taxed in December with a manual average', () => {
+  const vacation = { id: 'a', start: '2027-01-11', days: 5, average: 7_000.55 }
+  const settings = { ...base, salary: 250_000, vacations: [vacation] }
+  const payments = forecast(settings, 2026)
+  const onLastDay = payments.filter(p => p.date === '2026-12-30')
+  assert.equal(onLastDay.length, 2)
+  assert.equal(onLastDay[1].period, '2027-01')
+  assert.equal(onLastDay[1].rate, 15)
+  assert.equal(onLastDay[1].gross, 35_002.75)
+  const next = forecast(settings, 2027)
+  assert.equal(next[0].kind, 'salary') // all Jan 1–15 workdays fell on leave
+  assert.equal(next[0].rate, 13)
+  assert.ok(next.every(p => p.kind !== 'vacation'))
+})
+
+test('a fully unworked reference year falls back to the previous year', () => {
+  const vacations = [
+    { id: 'a', start: '2025-01-01', days: 351 }, // 365 days less 14 holidays
+    { id: 'b', start: '2026-01-15', days: 7 },
+  ]
+  assert.equal(vacationEnd(vacations[0]), '2025-12-31')
+  assert.equal(forecast({ ...base, vacations }, 2025).length, 1) // Dec 2024 balance
+  const result = forecast({ ...base, salary: 210_000, vacations }, 2026)
+  assert.equal(result.find(p => p.vacationId === 'b')?.gross, 50_170.65)
+})
+
+test('the part of a payment above the threshold is taxed at the higher rate', () => {
+  const payments = forecast({ ...base, salary: 250_000 }, 2026)
+  const october = payments.filter(p => p.period === '2026-10')
+  assert.equal(october[0].rate, 13)
+  assert.equal(october[1].rate, 15)
+  assert.equal(october[1].tax, 25_000 * 0.13 + 100_000 * 0.15)
+})
+
+test('all five tax bands apply cumulatively, reset on 1 January and round to full rubles', () => {
+  for (const [salary, tax, rate] of [
+    [200_000, 312_000, 13],
+    [200_006, 312_011, 15],
+    [300_000, 492_000, 15],
+    [1_000_000, 1_962_000, 18],
+    [2_000_000, 4_202_000, 20],
+    [5_000_000, 11_602_000, 22],
+  ]) {
+    const payments = forecast({ ...base, salary }, 2026)
+    assert.equal(payments.at(-1)?.rate, rate)
+    assert.equal(payments.reduce((sum, p) => sum + p.tax, 0), tax)
+    assert.equal(payments.reduce((sum, p) => sum + Math.round(p.net * 100), 0), (12 * salary - tax) * 100)
+  }
+})
+
+test('split payments preserve kopecks, follow calendar order and land on workdays', () => {
+  for (const year of [2025, 2026, 2027]) {
+    for (let payDay = 1; payDay <= 15; payDay++) {
+      const settings = { ...base, salary: 123_456.78, advanceDay: payDay + 15, payDay }
+      const payments = forecast(settings, year)
+      let grossKop = 0
+      let tax = 0
+      for (const [i, p] of payments.entries()) {
+        assert.ok(i === 0 || p.date >= payments[i - 1].date)
+        assert.ok(isWorkday(p.date) && p.date <= p.scheduled)
+        grossKop += Math.round(p.gross * 100)
+        tax += p.tax
+        assert.equal(tax, Math.round(grossKop * 13 / 10_000))
+      }
+      for (let month = 1; month <= 11; month++) {
+        const parts = payments.filter(p => p.period === year + '-' + String(month).padStart(2, '0'))
+        assert.equal(parts.length, 2)
+        assert.equal(parts.reduce((sum, p) => sum + Math.round(p.gross * 100), 0), 12_345_678)
+      }
+    }
+  }
+})
