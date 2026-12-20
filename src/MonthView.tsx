@@ -1,6 +1,15 @@
-import { Eye, EyeOff, TreePalm, ChevronRight, Pencil, SlidersHorizontal } from 'lucide-react'
+import {
+  Eye,
+  EyeOff,
+  TreePalm,
+  ChevronRight,
+  Pencil,
+  SlidersHorizontal,
+  TrendingUp,
+  TrendingDown,
+} from 'lucide-react'
 import { addDays, dayNote, holidayName, isWorkday } from './calendar'
-import { vacationEnd, type Vacation, type Payment } from './payroll'
+import { salaryOn, vacationEnd, type Vacation, type Payment } from './payroll'
 import {
   daysOf,
   dayNum,
@@ -32,6 +41,8 @@ type Props = {
 export function Calendar({ s, period, payments, hidden, toggle, pay, edit, settings }: Props) {
   const first = period + '-01'
   const month = daysOf(period)
+  const endSalary = salaryOn(s, month.at(-1)!)
+  const changes = s.salaryChanges?.filter((c) => c.date.startsWith(period)) ?? []
   const offset = weekday(first)
   const rows = Math.ceil((offset + month.length) / 7)
   const grid = Array.from({ length: rows * 7 }, (_, i) => addDays(first, i - offset))
@@ -52,6 +63,9 @@ export function Calendar({ s, period, payments, hidden, toggle, pay, edit, setti
             {grid.map((date, i) => {
               const outside = !date.startsWith(period)
               const note = dayNote(date)
+              const change = changes.find((c) => c.date === date)
+              const UpOrDown =
+                change && change.salary < salaryOn(s, addDays(date, -1)) ? TrendingDown : TrendingUp
               const holiday = holidayName(date)
               const v = outside ? undefined : s.vacations.find((v) => during(date, v))
               const ps = outside ? [] : payments.filter((p) => p.date === date)
@@ -78,6 +92,16 @@ export function Calendar({ s, period, payments, hidden, toggle, pay, edit, setti
                     <span>{dayNum(date)}</span>
                     {!outside && note && <i />}
                   </button>
+                  {change && (
+                    <button
+                      className="salaryMarker"
+                      onClick={settings}
+                      aria-label={'Изменение оклада с ' + pretty(date)}
+                      title={'Оклад с ' + pretty(date) + ' · ' + total(change.salary)}
+                    >
+                      <UpOrDown size={16} />
+                    </button>
+                  )}
                   {ps.length > 0 && (
                     <div className={'chips ' + (ps.length > 1 ? 'multi' : '')}>
                       {ps.map((p, j) => (
@@ -172,7 +196,9 @@ export function Calendar({ s, period, payments, hidden, toggle, pay, edit, setti
             <span>
               Условия расчёта
               <small>
-                Оклад {total(s.salary)} · {s.payDay} и {s.advanceDay} числа
+                Оклад {total(endSalary)}
+                {changes.length ? ' с ' + pretty(changes.at(-1)!.date) : ''} · {s.payDay} и{' '}
+                {s.advanceDay} числа
               </small>
             </span>
             <ChevronRight size={17} />

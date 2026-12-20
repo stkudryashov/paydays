@@ -1190,3 +1190,135 @@ button.tr span:nth-last-child(2) {
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+.toolbarActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.salaryButton {
+  height: 44px;
+}
+.salaryMarker {
+  position: absolute;
+  right: 5px;
+  top: 7px;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  background: #eeeaff;
+  color: var(--primary);
+  border-radius: 8px;
+}
+.salaryMarker:hover {
+  background: #e2dbff;
+}
+.salaryHistory {
+  border-radius: 14px;
+  background: #f6f5fd;
+  padding: 15px;
+}
+.salaryHistory h3 {
+  font-size: 15px;
+}
+.salaryLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) 30px;
+  align-items: end;
+  gap: 9px;
+  margin-top: 12px;
+}
+.salaryLine label {
+  font-size: 12px;
+  gap: 5px;
+  color: #565c76;
+}
+.salaryLine input {
+  font-size: 14px;
+  background: #fff;
+  color: #202238;
+  padding-inline: 8px;
+  height: 40px;
+}
+.salaryLine .icon {
+  width: 30px;
+  height: 40px;
+}
+.salaryLine .icon:hover {
+  color: #d53f57;
+}
+.salaryDiff {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  color: #5843b8;
+  gap: 4px;
+  font-size: 13px;
+}
+.salaryHint {
+  margin-top: 6px;
+}
+.addSalary {
+  color: #6942e8;
+  font-size: 14px;
+  margin-top: 12px;
+  min-height: 28px;
+  gap: 5px;
+}
+.addSalary:hover {
+  color: #4325a4;
+}
+@media (max-width: 950px) {
+  .toolbar:has(.salaryButton) {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .toolbarActions {
+    gap: 8px;
+  }
+  .toolbarActions button {
+    height: 36px;
+    font-size: 12px;
+    padding: 0 10px;
+    gap: 5px;
+  }
+}
+@media (max-width: 730px) {
+  .toolbarActions {
+    width: 100%;
+  }
+  .toolbarActions button {
+    flex: 1;
+  }
+  .salaryMarker {
+    right: 1px;
+    top: 5px;
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+  }
+  .salaryMarker svg {
+    width: 13px;
+  }
+  .salaryHistory {
+    padding: 10px;
+  }
+  .salaryLine {
+    gap: 4px;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 28px;
+  }
+  .salaryLine input {
+    font-size: 14px;
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 365px) {
+  .toolbarActions button {
+    padding-inline: 6px;
+  }
+  .toolbarActions button svg {
+    display: none;
+  }
+}

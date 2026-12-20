@@ -12,6 +12,7 @@ import {
   Plus,
   Download,
   Pencil,
+  ChartNoAxesCombined,
 } from 'lucide-react'
 import { forecast, vacationEnd, type Vacation, type Payment } from './payroll'
 import {
@@ -50,7 +51,7 @@ const tabs = [
   { name: 'За год', icon: ChartNoAxesColumn },
 ]
 type Popup =
-  | { type: 'help' | 'settings' | 'pick' | 'export' }
+  | { type: 'help' | 'salary' | 'settings' | 'pick' | 'export' }
   | { type: 'leave'; date: string; existing?: Vacation }
   | { type: 'pay'; p: Payment }
 
@@ -173,15 +174,23 @@ function App() {
               </button>
             </div>
           ) : (
-            <button
-              className="primary"
-              onClick={() =>
-                edit(period === current && today.startsWith(period) ? today : period + '-01')
-              }
-            >
-              <Plus size={19} />
-              Добавить отпуск
-            </button>
+            <div className="toolbarActions">
+              {tab === 0 && (
+                <button className="secondary salaryButton" onClick={() => show({ type: 'salary' })}>
+                  <ChartNoAxesCombined size={18} />
+                  Изменить оклад
+                </button>
+              )}
+              <button
+                className="primary"
+                onClick={() =>
+                  edit(period === current && today.startsWith(period) ? today : period + '-01')
+                }
+              >
+                <Plus size={19} />
+                Добавить отпуск
+              </button>
+            </div>
           )}
         </div>
         {tab === 0 && (
@@ -295,9 +304,9 @@ function App() {
           </button>
         </Modal>
       )}
-      {popup?.type === 'settings' && (
-        <Modal title="Настройки расчёта" close={close}>
-          <Preferences s={s} save={save} />
+      {(popup?.type === 'settings' || popup?.type === 'salary') && (
+        <Modal title={popup.type === 'salary' ? 'Изменить оклад' : 'Настройки расчёта'} close={close}>
+          <Preferences s={s} save={save} period={period} quick={popup.type === 'salary'} />
         </Modal>
       )}
       {popup?.type === 'help' && (
@@ -313,6 +322,7 @@ function App() {
       {popup?.type === 'pay' && (
         <Modal title={kinds[popup.p.kind]} close={close}>
           <Detail
+            s={s}
             p={popup.p}
             all={all}
             edit={() =>

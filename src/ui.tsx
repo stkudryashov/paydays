@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Wallet, Banknote, TreePalm, X, ChevronRight, CalendarClock } from 'lucide-react'
-import { taxableParts, type Payment } from './payroll'
+import { salaryParts, taxableParts, type Payment, type Settings } from './payroll'
 import { dayCount, kinds, pretty, weekday, weekdays, workdays, monthName, money } from './model'
 import { dayNote } from './calendar'
 
@@ -60,10 +60,21 @@ export function PaymentRow({ p, hidden, open }: { p: Payment; hidden: boolean; o
   )
 }
 
-export function Detail({ p, all, edit }: { p: Payment; all: Payment[]; edit: () => void }) {
+export function Detail({
+  p,
+  all,
+  edit,
+  s,
+}: {
+  s: Settings
+  p: Payment
+  all: Payment[]
+  edit: () => void
+}) {
   const vac = p.kind === 'vacation'
   const shift = p.scheduled !== p.date
   const parts = taxableParts(p, all)
+  const wages = vac ? [] : salaryParts(s, p)
   return (
     <>
       <div className={'detailSum ' + p.kind}>
@@ -73,8 +84,14 @@ export function Detail({ p, all, edit }: { p: Payment; all: Payment[]; edit: () 
       <dl>
         <dt>За период</dt>
         <dd>{monthName(p.period)}</dd>
-        <dt>{vac ? 'Оплачено' : 'Отработано'}</dt>
-        <dd>{vac ? dayCount(p.days) : p.days + ' из ' + dayCount(workdays(p.period))}</dd>
+        <dt>{vac ? 'Оплачено' : 'Рабочие дни'}</dt>
+        <dd>{vac ? dayCount(p.days) : p.days + ' из ' + workdays(p.period)}</dd>
+        {wages.map((part) => (
+          <div className="flat part" key={part.salary}>
+            <dt>Оклад {money(part.salary)}</dt>
+            <dd>{dayCount(part.days)}</dd>
+          </div>
+        ))}
         {vac && (
           <>
             <dt>Средний дневной заработок</dt>
@@ -126,8 +143,14 @@ export function Help() {
       <h3>Прогноз поступлений</h3>
       <p>
         Укажите оклад до налога и даты из трудового договора. Расчёт для резидента РФ с одним
-        работодателем и постоянным окладом на пятидневке. Вычеты, премии, больничные, районные
-        коэффициенты и региональные праздники не учтены.
+        работодателем на пятидневке. Вычеты, премии, больничные, районные коэффициенты и региональные
+        праздники не учтены.
+      </p>
+      <h3>Изменения оклада</h3>
+      <p>
+        Укажите первоначальный оклад, затем добавляйте изменения по датам. Для каждого отработанного дня
+        действует оклад на эту дату. Зарплата за прошлый месяц не меняется, даже если на дату выплаты
+        оклад уже другой.
       </p>
       <h3>Календарь</h3>
       <p>
@@ -138,8 +161,8 @@ export function Help() {
       <h3>Отпускные</h3>
       <p>
         Федеральные праздники продлевают отпуск. Средний заработок рассчитывается за предыдущие 12
-        месяцев с учётом добавленных отпусков. Если оклад менялся, укажите свой средний дневной заработок
-        (ст. 112, 120, 139 ТК РФ).
+        месяцев с учётом отпусков и индивидуальных изменений оклада. При общей индексации в организации
+        укажите средний дневной заработок из бухгалтерии (ст. 112, 120, 139 ТК РФ).
       </p>
       <h3>НДФЛ</h3>
       <p>
