@@ -15,7 +15,7 @@
     "test:ui": "npm run build && node tests/interface.mjs",
     "offline": "npm run build && node desktop/offline.mjs",
     "pages": "tsc --noEmit && vite build --mode pages --outDir dist-pages && node pwa/build.mjs",
-    "test:pwa": "npm run pages && node tests/pwa.mjs"
+    "test:pwa": "npm run pages && node tests/pwa.mjs && node tests/pwa-update.mjs"
   },
   "devDependencies": {
     "@electron/asar": "^4.3.4",
