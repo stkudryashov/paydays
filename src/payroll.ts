@@ -8,8 +8,14 @@ export type Vacation = {
   average?: number
 }
 
+export type SalaryChange = {
+  date: string
+  salary: number
+}
+
 export type Settings = {
   salary: number
+  salaryChanges?: SalaryChange[]
   advanceDay: number
   payDay: number
   vacations: Vacation[]
@@ -73,10 +79,27 @@ export function vacationEnd(v: Vacation): string {
   return end
 }
 
-function monthEarnings(period: string, salaryKop: number, leave: Set<string>) {
+/** Gross monthly salary effective on the date worked, regardless of payday. */
+export function salaryOn(settings: Settings, date: string): number {
+  let latest: SalaryChange | undefined
+  for (const change of settings.salaryChanges ?? []) {
+    if (change.date <= date && (!latest || change.date >= latest.date)) latest = change
+  }
+  return latest?.salary ?? settings.salary
+}
+
+function leaveDates(settings: Settings) {
+  const leave = new Set<string>()
+  for (const v of settings.vacations) {
+    for (const date of paidLeaveDates(v)) leave.add(date)
+  }
+  return leave
+}
+
+function monthEarnings(period: string, settings: Settings, leave: Set<string>) {
   let norm = 0
-  let worked = 0
-  let firstHalf = 0
+  const first: number[] = []
+  const second: number[] = []
   let excluded = 0
   const length = daysInMonth(period)
   for (let day = 1; day <= length; day++) {
@@ -85,18 +108,32 @@ function monthEarnings(period: string, salaryKop: number, leave: Set<string>) {
     if (!isWorkday(date)) continue
     norm++
     if (leave.has(date)) continue
-    worked++
-    if (day <= 15) firstHalf++
+    const half = day <= 15 ? first : second
+    half.push(salaryOn(settings, date))
   }
 
+  // All days share the same monthly divisor. Round once per accrual, never
+  // per workday or per salary change, to preserve kopecks in the balance.
+  const sumKop = (rates: number[]) => rates.reduce((sum, rate) => sum + Math.round(rate * 100), 0)
+  const firstKop = sumKop(first)
   return {
     length,
-    firstHalf,
-    secondHalf: worked - firstHalf,
-    grossKop: Math.round((salaryKop * worked) / norm),
-    advanceKop: Math.round((salaryKop * firstHalf) / norm),
+    first,
+    second,
+    grossKop: Math.round((firstKop + sumKop(second)) / norm),
+    advanceKop: Math.round(firstKop / norm),
     averageDays: (29.3 * (length - excluded)) / length,
   }
+}
+
+/** Number of paid workdays at each monthly salary in the half-month paid. */
+export function salaryParts(settings: Settings, payment: Payment): { salary: number; days: number }[] {
+  if (payment.kind === 'vacation') return []
+  const month = monthEarnings(payment.period, settings, leaveDates(settings))
+  const rates = payment.kind === 'advance' ? month.first : month.second
+  const counts = new Map<number, number>()
+  for (const rate of rates) counts.set(rate, (counts.get(rate) ?? 0) + 1)
+  return Array.from(counts, ([salary, days]) => ({ salary, days }))
 }
 
 function vacationKop(v: Vacation, earnings: (period: string) => ReturnType<typeof monthEarnings>) {
@@ -115,7 +152,7 @@ function vacationKop(v: Vacation, earnings: (period: string) => ReturnType<typeo
     for (let offset = -12; offset < 0; offset++) {
       const month = earnings(monthAt(period, offset))
       wages += month.grossKop
-      worked += month.firstHalf + month.secondHalf
+      worked += month.first.length + month.second.length
       days += month.averageDays
     }
     period = monthAt(period, -12)
@@ -153,17 +190,14 @@ function incomeTax(incomeKop: number, year: number) {
 
 /** Payments credited in the given year, regardless of the period worked. */
 export function forecast(settings: Settings, year: number): Payment[] {
-  const { salary, advanceDay, payDay, vacations } = settings
-  const leave = new Set<string>()
-  for (const v of vacations) {
-    for (const date of paidLeaveDates(v)) leave.add(date)
-  }
+  const { advanceDay, payDay, vacations } = settings
+  const leave = leaveDates(settings)
 
   const cache = new Map<string, ReturnType<typeof monthEarnings>>()
   function earnings(period: string) {
     let month = cache.get(period)
     if (!month) {
-      month = monthEarnings(period, Math.round(salary * 100), leave)
+      month = monthEarnings(period, settings, leave)
       cache.set(period, month)
     }
     return month
@@ -183,7 +217,7 @@ export function forecast(settings: Settings, year: number): Payment[] {
         scheduled: advance,
         kind: 'advance',
         period,
-        days: month.firstHalf,
+        days: month.first.length,
         kopecks: month.advanceKop,
       },
       {
@@ -191,7 +225,7 @@ export function forecast(settings: Settings, year: number): Payment[] {
         scheduled: balance,
         kind: 'salary',
         period,
-        days: month.secondHalf,
+        days: month.second.length,
         kopecks: month.grossKop - month.advanceKop,
       },
     )

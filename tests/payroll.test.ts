@@ -1,9 +1,110 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isWorkday } from '../src/calendar.ts'
-import { forecast, vacationEnd, taxableParts, type Settings } from '../src/payroll.ts'
+import {
+  forecast,
+  salaryOn,
+  salaryParts,
+  vacationEnd,
+  taxableParts,
+  type Settings,
+} from '../src/payroll.ts'
 
 const base: Settings = { salary: 150_000, advanceDay: 25, payDay: 10, vacations: [] }
+
+test('individual salary changes apply on each date worked, including mid-month decreases', () => {
+  const salaryChanges = [
+    { date: '2026-06-20', salary: 315_000 }, // Saturday
+    { date: '2026-06-08', salary: 252_000 },
+    { date: '2026-07-01', salary: 400_000 },
+    { date: '2026-06-16', salary: 210_000 },
+    { date: '2026-06-15', salary: 168_000 },
+  ]
+  const settings = { ...base, salary: 210_000, salaryChanges }
+  assert.equal(salaryOn(settings, '2026-06-07'), 210_000)
+  assert.equal(salaryOn(settings, '2026-06-08'), 252_000)
+  assert.equal(salaryOn(settings, '2026-06-20'), 315_000)
+  assert.equal(salaryOn(settings, '2027-01-01'), 400_000)
+  const [advance, balance] = forecast(settings, 2026).filter((p) => p.period === '2026-06')
+  assert.deepEqual(salaryParts(settings, advance), [
+    { salary: 210_000, days: 5 },
+    { salary: 252_000, days: 4 },
+    { salary: 168_000, days: 1 },
+  ])
+  assert.equal(advance.gross, 106_000)
+  assert.deepEqual(salaryParts(settings, balance), [
+    { salary: 210_000, days: 4 },
+    { salary: 315_000, days: 7 },
+  ])
+  assert.equal(balance.date, '2026-07-10')
+  assert.equal(balance.gross, 145_000)
+  assert.equal(salaryChanges[0].date, '2026-06-20') // input was not sorted in place
+})
+
+test('a change during vacation affects worked days and the next vacation average', () => {
+  const settings = {
+    ...base,
+    salary: 210_000,
+    salaryChanges: [{ date: '2026-06-10', salary: 252_000 }],
+    vacations: [
+      { id: 'a', start: '2026-06-08', days: 7 },
+      { id: 'b', start: '2026-07-01', days: 14 },
+    ],
+  }
+  const result = forecast(settings, 2026)
+  const [leave, advance, balance] = result.filter((p) => p.period === '2026-06')
+  assert.deepEqual(salaryParts(settings, leave), [])
+  assert.equal(leave.gross, 50_170.65)
+  assert.deepEqual(salaryParts(settings, advance), [{ salary: 210_000, days: 5 }])
+  assert.deepEqual(salaryParts(settings, balance), [{ salary: 252_000, days: 11 }])
+  assert.equal(advance.gross + balance.gross, 182_000)
+  // (11 × 210,000 + 182,000) × 14 / (29.3 × (11 + 23/30))
+  assert.equal(result.find((p) => p.vacationId === 'b')?.gross, 101_194.06)
+})
+
+test('2024 salary history determines January 2025 leave pay and December balance', () => {
+  const settings = {
+    ...base,
+    salaryChanges: [
+      { date: '2024-01-01', salary: 120_000 },
+      { date: '2024-07-01', salary: 180_000 },
+      { date: '2025-01-01', salary: 300_000 },
+    ],
+    vacations: [{ id: 'a', start: '2025-01-20', days: 7 }],
+  }
+  const result = forecast(settings, 2025)
+  assert.deepEqual(salaryParts(settings, result[0]), [{ salary: 180_000, days: 11 }])
+  assert.equal(result.find((p) => p.vacationId === 'a')?.gross, 35_836.18)
+})
+
+test('the monthly balance absorbs the rounding difference after a pay cut', () => {
+  const settings = {
+    ...base,
+    salary: 123_456.78,
+    salaryChanges: [{ date: '2026-06-09', salary: 100_000 }],
+  }
+  const [advance, balance] = forecast(settings, 2026).filter((p) => p.period === '2026-06')
+  assert.equal(advance.gross, 54_320.98)
+  assert.equal(balance.gross, 52_380.96)
+})
+
+test('a raise can cross a tax threshold in the middle of a later payment', () => {
+  const settings = {
+    ...base,
+    salaryChanges: [{ date: '2026-10-01', salary: 500_000 }],
+  }
+  const result = forecast(settings, 2026)
+  const advance = result.find((p) => p.date === '2026-12-25')!
+  assert.deepEqual(taxableParts(advance, result), [
+    { rate: 13, gross: 50_000 },
+    { rate: 15, gross: 200_000 },
+  ])
+  assert.equal(advance.net, 213_500)
+  assert.equal(
+    result.reduce((sum, p) => sum + p.tax, 0),
+    379_500,
+  )
+})
 
 test('December balance follows its actual deposit date across New Year', () => {
   const y2025 = forecast(base, 2025)
