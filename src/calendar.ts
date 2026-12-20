@@ -75,7 +75,9 @@ export function isWorkday(date: string): boolean {
 }
 
 const shortDate = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: 'UTC', day: 'numeric', month: 'long',
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'long',
 })
 
 export function dayNote(date: string): string | undefined {

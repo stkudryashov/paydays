@@ -93,9 +93,9 @@ function monthEarnings(period: string, salaryKop: number, leave: Set<string>) {
     length,
     firstHalf,
     secondHalf: worked - firstHalf,
-    grossKop: Math.round(salaryKop * worked / norm),
-    advanceKop: Math.round(salaryKop * firstHalf / norm),
-    averageDays: 29.3 * (length - excluded) / length,
+    grossKop: Math.round((salaryKop * worked) / norm),
+    advanceKop: Math.round((salaryKop * firstHalf) / norm),
+    averageDays: (29.3 * (length - excluded)) / length,
   }
 }
 
@@ -120,7 +120,7 @@ function vacationKop(v: Vacation, earnings: (period: string) => ReturnType<typeo
     }
     period = monthAt(period, -12)
   } while (!worked)
-  return Math.round(wages * v.days / days)
+  return Math.round((wages * v.days) / days)
 }
 
 const taxBands = [
@@ -177,13 +177,24 @@ export function forecast(settings: Settings, year: number): Payment[] {
     const month = earnings(period)
     const advance = onDay(period, Math.min(advanceDay, month.length))
     const balance = onDay(monthAt(period, 1), payDay)
-    accruals.push({
-      date: paymentDate(advance), scheduled: advance, kind: 'advance',
-      period, days: month.firstHalf, kopecks: month.advanceKop,
-    }, {
-      date: paymentDate(balance), scheduled: balance, kind: 'salary',
-      period, days: month.secondHalf, kopecks: month.grossKop - month.advanceKop,
-    })
+    accruals.push(
+      {
+        date: paymentDate(advance),
+        scheduled: advance,
+        kind: 'advance',
+        period,
+        days: month.firstHalf,
+        kopecks: month.advanceKop,
+      },
+      {
+        date: paymentDate(balance),
+        scheduled: balance,
+        kind: 'salary',
+        period,
+        days: month.secondHalf,
+        kopecks: month.grossKop - month.advanceKop,
+      },
+    )
   }
   for (const v of vacations) {
     // Keep three complete calendar days between transfer and leave.
@@ -191,8 +202,13 @@ export function forecast(settings: Settings, year: number): Payment[] {
     const date = paymentDate(scheduled)
     if (date.startsWith(String(year))) {
       accruals.push({
-        date, scheduled, kind: 'vacation', vacationId: v.id,
-        period: v.start.slice(0, 7), days: v.days, kopecks: vacationKop(v, earnings),
+        date,
+        scheduled,
+        kind: 'vacation',
+        vacationId: v.id,
+        period: v.start.slice(0, 7),
+        days: v.days,
+        kopecks: vacationKop(v, earnings),
       })
     }
   }
@@ -200,7 +216,7 @@ export function forecast(settings: Settings, year: number): Payment[] {
   let incomeKop = 0
   let withheld = 0
   return accruals
-    .filter(p => p.kopecks > 0 && p.date.startsWith(String(year)))
+    .filter((p) => p.kopecks > 0 && p.date.startsWith(String(year)))
     .sort((a, b) => a.date.localeCompare(b.date))
     .map(({ kopecks, ...payment }) => {
       incomeKop += kopecks
@@ -209,4 +225,21 @@ export function forecast(settings: Settings, year: number): Payment[] {
       withheld = total
       return { ...payment, gross: kopecks / 100, tax, net: (kopecks - tax * 100) / 100, rate }
     })
+}
+
+// Break down a single transfer when it crosses one or more tax thresholds.
+export function taxableParts(payment: Payment, yearPayments: Payment[]) {
+  const pos = yearPayments.indexOf(payment)
+  if (pos < 0) throw new RangeError('Выплата отсутствует в расчёте за год')
+  let base = yearPayments.slice(0, pos).reduce((n, p) => n + Math.round(p.gross * 100), 0)
+  const end = base + Math.round(payment.gross * 100)
+  const result: { rate: number; gross: number }[] = []
+  for (const band of payment.date.startsWith('2024') ? taxBands2024 : taxBands) {
+    const limit = Math.min(end, band.ceiling * 100)
+    if (limit <= base) continue
+    result.push({ rate: band.rate, gross: (limit - base) / 100 })
+    base = limit
+    if (base === end) break
+  }
+  return result
 }

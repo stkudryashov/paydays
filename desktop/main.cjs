@@ -31,7 +31,7 @@ function showCalendar() {
   })
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  window.webContents.on('will-navigate', event => event.preventDefault())
+  window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.once('ready-to-show', () => window.show())
   window.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
 }
@@ -47,13 +47,25 @@ if (!app.requestSingleInstanceLock()) {
       { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
       (_, callback) => callback({ cancel: true }),
     )
-    Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([
-      { role: 'appMenu', label: 'Оклад' },
-      { role: 'editMenu', label: 'Правка' },
-      { label: 'Вид', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' },
-        { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
-      { role: 'windowMenu', label: 'Окно' },
-    ]) : null)
+    Menu.setApplicationMenu(
+      isMac
+        ? Menu.buildFromTemplate([
+            { role: 'appMenu', label: 'Оклад' },
+            { role: 'editMenu', label: 'Правка' },
+            {
+              label: 'Вид',
+              submenu: [
+                { role: 'resetZoom' },
+                { role: 'zoomIn' },
+                { role: 'zoomOut' },
+                { type: 'separator' },
+                { role: 'togglefullscreen' },
+              ],
+            },
+            { role: 'windowMenu', label: 'Окно' },
+          ])
+        : null,
+    )
 
     showCalendar()
     app.on('activate', showCalendar)

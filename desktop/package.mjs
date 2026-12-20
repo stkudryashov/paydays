@@ -8,15 +8,19 @@ import manifest from '../package.json' with { type: 'json' }
 
 const out = path.resolve('release')
 const supported = ['win32-x64', 'darwin-arm64', 'darwin-x64']
-const requested = process.argv[2] ?? (process.platform === 'darwin' ? 'darwin-' + process.arch : 'win32-x64')
+const requested =
+  process.argv[2] ?? (process.platform === 'darwin' ? 'darwin-' + process.arch : 'win32-x64')
 const targets = requested === 'all' ? supported : [requested]
 const run = (command, args, cwd) => execFileSync(command, args, { cwd, stdio: 'inherit' })
 
 await mkdir(out, { recursive: true })
 const licenses = path.join(out, 'THIRD-PARTY-NOTICES.txt')
 const libraries = ['react', 'react-dom', 'scheduler', 'lucide-react', '@fontsource-variable/manrope']
-const notices = await Promise.all(libraries.map(async name =>
-  name + '\n' + await readFile('node_modules/' + name + '/LICENSE', 'utf8')))
+const notices = await Promise.all(
+  libraries.map(
+    async (name) => name + '\n' + (await readFile('node_modules/' + name + '/LICENSE', 'utf8')),
+  ),
+)
 await writeFile(licenses, notices.join('\n\n'))
 
 for (const target of targets) {
@@ -39,7 +43,7 @@ for (const target of targets) {
     asar: true,
     prune: false,
     // Vite bundles all renderer dependencies. Keep source, tests and local files out.
-    ignore: file => !!file && !/^\/(dist(\/.*)?|desktop(\/main\.cjs)?|package\.json)$/.test(file),
+    ignore: (file) => !!file && !/^\/(dist(\/.*)?|desktop(\/main\.cjs)?|package\.json)$/.test(file),
     overwrite: true,
   })
 

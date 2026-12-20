@@ -10,8 +10,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "npm run build && electron .",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "package": "npm run build && node desktop/package.mjs"
+    "test": "node --experimental-strip-types --test --test-isolation=none tests/*.test.ts",
+    "package": "npm run build && node desktop/package.mjs",
+    "test:ui": "npm run build && node tests/interface.mjs"
   },
   "devDependencies": {
     "@electron/asar": "^4.3.4",
@@ -23,6 +24,7 @@
     "electron": "^45.8.2",
     "lucide-react": "^1.94.0",
     "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.1.2",

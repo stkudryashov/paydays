@@ -18,7 +18,7 @@ async function openAndCheck(firstRun) {
     const page = await instance.firstWindow()
     page.setDefaultTimeout(10000)
     const errors = []
-    page.on('pageerror', error => errors.push(error.message))
+    page.on('pageerror', (error) => errors.push(error.message))
     await page.getByRole('button', { name: 'Настройки', exact: true }).click()
     const salary = page.getByLabel(/Месячный оклад/)
     if (firstRun) {
@@ -29,7 +29,7 @@ async function openAndCheck(firstRun) {
       // Electron uses a native save dialog. Route this download to the test profile.
       const csv = path.join(profile, 'calendar.csv')
       await instance.evaluate(({ session }, file) => {
-        globalThis.downloadState = new Promise(resolve => {
+        globalThis.downloadState = new Promise((resolve) => {
           setTimeout(() => resolve('timeout'), 10000).unref()
           session.defaultSession.once('will-download', (_, item) => {
             item.setSavePath(file)
