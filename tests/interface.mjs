@@ -11,7 +11,15 @@ try {
   page.on('pageerror', (err) => errors.push(err.message))
   const click = (name) => page.getByRole('button', { name, exact: true }).click()
   const modal = page.getByRole('dialog')
-  await page.goto(server.resolvedUrls.local[0])
+  const url = server.resolvedUrls.local[0]
+  if (process.env.OFFLINE) {
+    await page.route('**/*', (route) =>
+      route.request().url() === url
+        ? route.fulfill({ path: 'release/Oklad.html', contentType: 'text/html; charset=utf-8' })
+        : route.abort(),
+    )
+  }
+  await page.goto(url)
   await click('Пример')
   await page.getByLabel(/Месячный оклад/).fill('250000')
   await page.getByLabel('День зарплаты').selectOption('10')
